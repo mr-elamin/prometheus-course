@@ -1,0 +1,15 @@
+modules: 
+  http_2xx: # 1- Prometheus side: params: { module: ["http_2xx"] } tells Prometheus to add &module=http_2xx to the URL.
+            # 2- Blackbox side: It looks at its blackbox.yml, finds the key http_2xx, and sees prober: http. It then knows to use its HTTP engine.
+    prober: http 
+    timeout: 2s # must be smaller than prometheus scrape timeout.
+    http: # Tell Blackbox to use engine that understand HTTP protocol. doesn't have to do with 
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [] # Defaults to 2xx
+      follow_redirects: true
+      method: GET 
+      preferred_ip_protocol: "ip4" 
+  expect_404:
+    prober: http
+    http:
+      valid_status_codes: [404] # Now probe_success=1 ONLY if we get a 404

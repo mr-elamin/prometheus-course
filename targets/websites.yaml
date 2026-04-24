@@ -1,0 +1,23 @@
+- targets:
+    - 'http://prometheus.io:80'
+    - 'https://prometheus.io:443'
+    - 'http://github.com:80'
+    - 'https://github.com:443'
+  labels:
+    site: 'development'
+- targets:
+    - 'http://google.com'
+    - 'https://google.com'
+    - 'https://www.google.com'
+  labels:
+    site: 'google'
+- targets:
+    - 'https://www.rikaz-group.com:443'
+    - 'https://agriculture.rikaz-group.com:443'
+    - 'https://industry.rikaz-group.com:443'
+  labels:
+    site: 'external'
+- targets:
+    - 'http://example.com:8080'
+  labels:
+    site: 'non-existent'

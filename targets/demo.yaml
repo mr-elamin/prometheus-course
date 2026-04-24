@@ -1,0 +1,11 @@
+- targets:
+  - 'd1:8080'
+  - 'd2:8080'
+  labels:
+    env: 'production'
+    status: 'hotfix'
+- targets:
+  - 'd3:8080'
+  labels:
+    env: 'staging'
+    status: 'testing'

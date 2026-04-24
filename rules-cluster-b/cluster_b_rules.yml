@@ -1,0 +1,6 @@
+groups:
+  - name: cluster-b-specific-aggregates
+    interval: 15s
+    rules:
+      - record: job:node_memory_usage:percentage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemFree_bytes) / node_memory_MemTotal_bytes * 100

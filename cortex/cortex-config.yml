@@ -1,0 +1,48 @@
+# Cortex v1.18.1 Configuration
+# 'target: all' means this single process runs all components (monolithic mode)
+target: all
+
+# Multi-tenancy: set to false to allow queries WITHOUT the X-Scope-OrgID header
+auth_enabled: false 
+
+server:
+  # Port for Prometheus remote_write/read and the Admin UI
+  http_listen_port: 9009
+  # Internal gRPC port for communication between Cortex components (if distributed)
+  # or for the HA Tracker. This is NOT for communicating with your local Prometheus-B.
+  grpc_listen_port: 9095
+
+# Blocks storage configuration: Defines where 'cold' data is stored
+blocks_storage:
+  backend: s3
+  s3:
+    endpoint: seaweedfs:8333 # Our local SeaweedFS container
+    bucket_name: cortex-blocks # The bucket we created earlier
+    access_key_id: any
+    secret_access_key: any
+    insecure: true
+  tsdb:
+    # Where hot data is kept before being flushed to S3
+    dir: /tmp/cortex/tsdb
+  bucket_store:
+    # Cache directory for metadata from S3
+    sync_dir: /tmp/cortex/tsdb-sync
+
+ingester:
+  lifecycler:
+    ring:
+      kvstore:
+        # In memory works for labs; production needs Consul or Etcd
+        store: inmemory
+      replication_factor: 1
+
+# Required for newer Cortex versions to specify the modern storage engine
+storage:
+  engine: blocks
+
+# Limits to handle cAdvisor with many labels
+limits:
+  max_label_names_per_series: 100
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+

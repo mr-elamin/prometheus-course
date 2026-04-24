@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'federate'
+    honor_labels: true
+    # Without it (False): If a child (Cluster A) sends a metric with job="demo", the Global server will say: "I am currently running a job called federate, so I will
+    # overwrite the label to job="federate"." This destroys your data's context.
+    # With it (True): The Global server will say: "I am currently running a job called federate, but I will keep the original job label from the child (e.g. job="demo")."
+    metrics_path: '/federate'
+    params: # query parameters to send to the child Prometheus servers when scraping them.
+      'match[]': # It's like a URL query. Instead of downloading every single raw metric (which would crash your global server), it tells the child: "Only send me metrics that match this pattern."
+        - '{__name__=~"job:.*"}' # tells the child clusters to only send metrics that start with job:
+        - '{__name__=~"up|process_.*|go_.*"}' # tells the child clusters to only send metrics that start with up, process_, or go_
+    static_configs:
+      - targets:
+        - 'prometheus-a:9090' # http://prometheus-a:9090/federate?match[]={__name__=~"job:.*"}
+        - 'prometheus-cluster-b:9090' # http://prometheus-cluster-b:9090/federate?match[]={__name__=~"job:.*"}

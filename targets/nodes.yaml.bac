@@ -1,0 +1,6 @@
+- targets:
+    - '172.25.38.150:9100'
+    - '172.25.38.150:9101'
+  labels:
+    env: 'production'
+    team: 'infrastructure'

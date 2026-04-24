@@ -1,0 +1,335 @@
+# (prometheus-a:9090, prometheus-b:9092)-cluster-a, prometheus-cluster-b:9095, and prometheus-global:9099
+services:
+  prometheus-a: # in cluster-a
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus-a
+    ports:
+      - "9090:9090"
+    volumes:
+      - /home/adm-services-local/prometheus/prometheus-a.yml:/etc/prometheus/prometheus.yml
+      - /home/adm-services-local/prometheus/targets:/etc/prometheus/targets
+      - /home/adm-services-local/prometheus/rules:/etc/prometheus/rules
+      - prometheus_a_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/console_templates"
+      - "--storage.tsdb.min-block-duration=2h"
+      - "--storage.tsdb.max-block-duration=2h" # Fix: Set both to 2h to disable local compaction. This allows Thanos to handle compaction in S3 without overlapping block conflicts.
+    networks:
+      - lab
+    restart: unless-stopped
+
+  prometheus-b: # in cluster-a
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus-b
+    ports:
+      - "9092:9090"
+    volumes:
+      - /home/adm-services-local/prometheus/prometheus-b.yml:/etc/prometheus/prometheus.yml
+      - /home/adm-services-local/prometheus/targets:/etc/prometheus/targets
+      - /home/adm-services-local/prometheus/rules:/etc/prometheus/rules
+      - prometheus_b_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  prometheus-cluster-b: # in cluster-b
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus-cluster-b
+    ports:
+      - "9095:9090"
+    volumes:
+      - /home/adm-services-local/prometheus/prometheus-cluster-b.yml:/etc/prometheus/prometheus.yml
+      - /home/adm-services-local/prometheus/targets:/etc/prometheus/targets
+      - /home/adm-services-local/prometheus/rules-cluster-b:/etc/prometheus/rules
+      - prometheus_cluster_b_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  prometheus-global:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus-global
+    ports:
+      - "9099:9090"
+    volumes:
+      - /home/adm-services-local/prometheus/prometheus-global.yml:/etc/prometheus/prometheus.yml
+      - prometheus_global_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.26.0
+    container_name: blackbox-exporter
+    ports:
+      - "9115:9115"
+    volumes:
+      - /home/adm-services-local/prometheus/blackbox/blackbox.yml:/config/blackbox.yml
+    command:
+      - "--config.file=/config/blackbox.yml"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  consul:
+    image: hashicorp/consul:1.20
+    container_name: consul
+    ports:
+      - "8500:8500"
+    volumes:
+      - /home/adm-services-local/prometheus/consul/demo-service.json:/etc/consul/demo-service.json
+      - consul_data:/consul/data
+    command:
+      - "agent"
+      - "-bind=0.0.0.0"
+      - "-client=0.0.0.0"
+      - "-dev"
+      - "-config-file=/etc/consul/demo-service.json"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  pushgateway:
+    image: prom/pushgateway:v1.11.0
+    container_name: pushgateway
+    ports:
+      - "9091:9091"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    container_name: cadvisor
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    privileged: true
+    devices:
+      - /dev/kmsg
+    command:
+      - "--docker_only=true"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    ports:
+      - "3004:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - lab
+    restart: unless-stopped
+
+  d1:
+    image: prometheus-demo-service:latest
+    container_name: d1
+    networks:
+      - lab
+    restart: unless-stopped
+
+  d2:
+    image: prometheus-demo-service:latest
+    container_name: d2
+    networks:
+      - lab
+    restart: unless-stopped
+
+  d3:
+    image: prometheus-demo-service:latest
+    container_name: d3
+    networks:
+      - lab
+    restart: unless-stopped
+
+  webhook-receiver:
+    build: ./receiver-go
+    container_name: webhook-receiver
+    ports:
+      - "9595:9595"
+    networks:
+      - lab
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    container_name: node-exporter
+    ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.ignored-mount-points=^/(sys|proc|dev|host|etc)($$|/)"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  am-one:
+    image: prom/alertmanager:v0.28.1
+    container_name: am-one
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--cluster.listen-address=0.0.0.0:19093"
+      - "--cluster.peer=am-two:29093"
+      - "--log.level=debug"
+    networks:
+      - lab
+
+  am-two:
+    image: prom/alertmanager:v0.28.1
+    container_name: am-two
+    ports:
+      - "9094:9093" # Expose on 9094 to avoid port conflict
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--cluster.listen-address=0.0.0.0:29093"
+      - "--cluster.peer=am-one:19093"
+      - "--log.level=debug"
+    networks:
+      - lab
+
+  # --- Cortex Stack ---
+  seaweedfs:  # SeaweedFS: S3 compatible storage optimized for storing billions of tiny files (Cortex creates real time queries). It is often faster for large-scale blob storage.
+    image: chrislusf/seaweedfs:3.83
+    container_name: seaweedfs
+    ports:
+      - "8333:8333" # S3 endpoint
+      - "9333:9333" # Master  # The UI Difference: Unlike MinIO, which has a full management console for buckets, SeaweedFS's UI (port 9333) is primarily a "Master Status" dashboard showing disk health. 
+                    # For SeaweedFS, you usually create buckets via the command line (using curl or mc).
+                    # buckets must be created before starting Cortex using the following command:
+                    # curl -X PUT "http://localhost:9333/<bucket-name>?replication=001&collection=default"
+    command: "server -s3"
+    networks:
+      - lab
+    restart: unless-stopped
+
+  cortex:
+    image: cortexproject/cortex:v1.18.1
+    container_name: cortex
+    ports:
+      - "9007:9009" # API
+    volumes:
+      - ./cortex/cortex-config.yml:/etc/cortex/cortex.yml:ro
+    command: "-config.file=/etc/cortex/cortex.yml"
+    depends_on:
+      - seaweedfs
+    networks:
+      - lab
+    restart: unless-stopped
+
+  # --- Thanos Stack ---
+  minio:
+    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    container_name: minio
+    ports:
+      - "9005:9000" # S3 API
+      - "9001:9001" # Web Console
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    networks:
+      - lab
+    restart: unless-stopped
+
+  thanos-sidecar:
+    image: thanosio/thanos:v0.38.0
+    container_name: thanos-sidecar
+    user: "root" # Fix: Required to create /prometheus/thanos state directory
+    volumes:
+      - prometheus_a_data:/prometheus #  Accesses Prometheus TSDB data to create thanos dir, create thanos own compaction and upload it to object storage
+      - ./thanos/bucket.yml:/etc/thanos/bucket.yml:ro
+    command:
+      - "sidecar"
+      - "--tsdb.path=/prometheus"
+      - "--objstore.config-file=/etc/thanos/bucket.yml"
+      - "--prometheus.url=http://prometheus-a:9090" # Used to fetch recent metadata and check status
+      - "--grpc-address=0.0.0.0:10901"  # Listens for Query component requests via gRPC
+      - "--http-address=0.0.0.0:10902"  # Exposes internal metrics and health status
+    depends_on:
+      - minio
+      - prometheus-a
+    networks:
+      - lab
+    restart: unless-stopped
+
+  thanos-store:
+    image: thanosio/thanos:v0.38.0
+    container_name: thanos-store
+    volumes:
+      - ./thanos/bucket.yml:/etc/thanos/bucket.yml:ro
+    command:
+      - "store"
+      - "--objstore.config-file=/etc/thanos/bucket.yml"
+      - "--data-dir=/tmp/thanos-store" # Cache for index-headers to make S3 querying faster
+      - "--grpc-address=0.0.0.0:10901" # Serves historic data to Query component via gRPC
+      - "--http-address=0.0.0.0:10902" # Exposes internal metrics and health status
+    depends_on:
+      - minio
+    networks:
+      - lab
+    restart: unless-stopped
+
+  thanos-query:
+    image: thanosio/thanos:v0.38.0
+    container_name: thanos-query
+    ports:
+      - "10903:10902" # Thanos Query Web UI (Global View)
+    command:
+      - "query"
+      - "--grpc-address=0.0.0.0:10901" # Exposes gRPC to allow other Query components to cluster together
+      - "--http-address=0.0.0.0:10902" # Core API used by Grafana (Prometheus-compatible)
+      - "--endpoint=thanos-sidecar:10901" # Point to multiple Sidecars for "Global View"
+      - "--endpoint=thanos-store:10901"   # Point to Store Gateways for "Long Term View"
+    depends_on:
+      - thanos-sidecar
+      - thanos-store
+    networks:
+      - lab
+    restart: unless-stopped
+
+networks:
+  lab:
+    external: true
+
+
+volumes:
+  prometheus_a_data: {}
+  prometheus_b_data: {}
+  prometheus_cluster_b_data: {}
+  prometheus_global_data: {}
+  grafana_data: {}
+  consul_data: {}
+  minio_data: {} # Persistent volume for S3 storage (MinIO)
