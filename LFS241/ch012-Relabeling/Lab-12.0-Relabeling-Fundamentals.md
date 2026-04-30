@@ -44,6 +44,13 @@ If you provide multiple `source_labels`, Prometheus joins their **values** toget
 *   If `job="node"` and `instance="srv1:9100"`, the resulting string is **`node;srv1:9100`**.
 *   The `regex` then tries to match this combined string.
 
+```yaml
+- source_labels: [job, instance]
+  separator: ';'          # Joins values as "node;srv1:9100"
+  regex: 'node;.*'        # Matches because the string starts with "node;"
+  action: keep            # Only keep if job is 'node'
+```
+
 ### `regex` (The Matcher)
 The regex matches against the **combined string of values** (e.g., `node;srv1:9100`), NOT the label names themselves.
 *   **Search Scope**: If your regex is `.*srv1.*`, it will search the entire string `node;srv1:9100`. Since `srv1` is present, it's a "match."
@@ -89,8 +96,9 @@ Goal: Take `node;srv1` and turn it into `srv1-node`.
 
 | Action | Meaning | Example Use Case |
 | :--- | :--- | :--- |
-| **`replace`** | Sets `target_label` to `replacement`. | Copying `__address__` to `instance`. |
-| **`keep`** / **`drop`** | Filters the entire object (Target/Sample) based on the regex. | "Only keep targets with label team=dev." |
+| **`replace`** | **Copy-Paste.** Sets `target_label` to `replacement`. | Copying `__address__` to `instance`. |
+| **`keep`** | **The Whitelist.** If it matches, keep it. Else, **DESTROY** it. | "Only keep targets with label team=dev." |
+| **`drop`** | **The Blacklist.** If it matches, **DESTROY** it. Else, keep it. | "Remove targets labeled env=staging." |
 | **`labelmap`** | Renames multiple labels at once using a regex. | Convert all `__meta_k8s_label_(.*)` into `k8s_$1`. |
 | **`labeldrop`** | Deletes specific labels by name. | "Remove the 'password' label from metrics." |
 | **`labelkeep`** | Deletes everything **except** these labels. | "Only allow 'job' and 'instance' labels to reach the DB." |
@@ -100,24 +108,69 @@ Goal: Take `node;srv1` and turn it into `srv1-node`.
 
 ## 7. Deep Dive: YAML Examples for Every Action
 
-### 1. `replace`
-**Scenario**: You want to extract just the hostname from the `__address__` (ignoring the port) and save it in a new label called `node_name`.
+### 1. `replace` (The "Copy-Paste" tool)
+**Key Concept**: `replace` acts like a copy-paste operation. It creates a **new** label or overwrites an **existing** one, but it **never** removes a target from discovery.
 
+#### Example A: Simple Copy (No Regex)
+If you don't use a `regex`, Prometheus assumes the regex is `(.*)` (match everything) and the replacement is `$1`. This is a pure copy-paste.
+
+```yaml
+# These two blocks are EXACTLY equivalent:
+
+# Shorthand (Best practice for simple copies)
+- source_labels: [__address__]
+  target_label: 'instance'
+  action: replace
+
+# Longhand (What Prometheus does behind the scenes)
+- source_labels: [__address__]
+  target_label: 'instance'
+  regex: '(.*)'
+  replacement: '$1'
+  action: replace
+```
+
+#### Example B: Extracting with Regex
+**Scenario**: Extract just the hostname (before the colon) from `__address__`.
 ```yaml
 - source_labels: [__address__]
   regex: '(.*):.*'        # Match everything before the colon
   target_label: 'node_name'
-  replacement: '$1'  # the result node_name="srv1" if the __address__ is srv1:8080 for example
+  replacement: '$1'       # Result: node_name="srv1" if __address__ was srv1:8080
   action: replace
 ```
 
-### 2. `keep` / `drop`
-**Scenario**: You only want to scrape targets that have the label `env="production"`. All staging/dev targets should be ignored.
+#### Example C: Static Value Assignment (The "Stamp")
+You can use `replace` to **force** a label and value onto every target, ignoring any input.
 
 ```yaml
+- target_label: 'datacenter'
+  replacement: 'us-east-1'
+  action: replace
+```
+*   **How it works**: Since no `source_labels` are defined, Prometheus doesn't look at any existing data. It simply "stamps" every target with `datacenter="us-east-1"`.
+*   **Result**: If the label `datacenter` didn't exist, it is **created**. If it did exist, its value is **overwritten**.
+*   **Why use this?**: To add global context (like `region`, `env`, or `team`) that isn't provided by the cloud provider or service discovery.
+
+**⚠️ Important**: Unlike `keep` or `drop`, the `replace` action **cannot fail the target**. If the regex doesn't match, Prometheus simply skips the rule and follows the next one. The target remains "Discovered."
+
+### 2. `keep` / `drop` (The "Gatekeepers")
+These are **not** identical; they are opposites.
+
+#### Option 1: Using `keep` (The Whitelist - Safer)
+This means: **"Throw away everything UNLESS it matches."**
+```yaml
 - source_labels: [env]
-  regex: 'production'     # If env equals "production"
-  action: keep            # Then keep it; else drop it
+  regex: 'production'     # The "Allowed" value
+  action: keep            # Keep matching targets, DESTROY everything else
+```
+
+#### Option 2: Using `drop` (The Blacklist)
+This means: **"Keep everything UNLESS it matches."**
+```yaml
+- source_labels: [env]
+  regex: 'staging|dev'    # The "Forbidden" values
+  action: drop            # Destroy matching targets, KEEP everything else
 ```
 
 ### 3. `labelmap`

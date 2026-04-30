@@ -32,7 +32,7 @@ remote_read:
       X-Scope-OrgID: "tenant-a"
   - url: "http://cortex:9009/api/prom/api/v1/read"
     headers:
-      X-Scope-OrgID: "tenant-b"
+      X-Scope-OrgID: "tenant-b" # This is to read data from tenant-b.
 
 # Alertmanager configuration
 # 3. ALERT RELABELING (Happens here)
@@ -57,10 +57,8 @@ rule_files:
 scrape_configs:
   # The job name is added as a label `job=<job_name>` to any timeseries scraped from this config.
   - job_name: "prometheus"
-
     # metrics_path defaults to '/metrics'
     # scheme defaults to 'http'.
-
     static_configs:
       - targets: ["localhost:9090"]
 
@@ -70,10 +68,10 @@ scrape_configs:
     relabel_configs:
       - source_labels: [__metrics_path__]
         target_label: scraped_path
-        action: replace
+        action: replace  # replace (the default), you are simply copying data. So the discovery only stops if you use action: keep or action: drop and the target doesn't match your criteria.
       - source_labels: [__scheme__]
         target_label: scraped_scheme
-        action: replace
+        action: replace  # replace (the default), you are simply copying data. So the discovery only stops if you use action: keep or action: drop and the target doesn't match your criteria.
 
     # 2. METRIC RELABELING (HAPPENS AFTER SCRAPING) (in this phase `metric_relabel_configs`, all metadata metrics starting with __ are gone except for __name__)
     # Used to decide WHAT to store (Filter high-cardinality metrics).
@@ -111,7 +109,7 @@ scrape_configs:
     relabel_configs:
       - source_labels: [__meta_consul_service]
         regex: '.*(web|db|demo).*' # I only want to scrape services from Consul that have the value "web", "db", or "demo" in their label: __meta_consul_service. add |consul to include consul service itself.
-        action: keep
+        action: keep # actions: keep or drop stop the discovery but replace doesn't stop the discovery. So if you want to filter targets, use keep or drop.
 
   - job_name: 'file-sd-demo'
     file_sd_configs:

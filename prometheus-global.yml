@@ -17,3 +17,5 @@ scrape_configs:
       - targets:
         - 'prometheus-a:9090' # http://prometheus-a:9090/federate?match[]={__name__=~"job:.*"}
         - 'prometheus-cluster-b:9090' # http://prometheus-cluster-b:9090/federate?match[]={__name__=~"job:.*"}
+        
+        # http://localhost:9090/federate?match[]={__name__=~%22job:.*%22}&match[]={__name__=~%22up|process_.*|go_.*%22}

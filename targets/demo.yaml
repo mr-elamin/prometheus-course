@@ -1,9 +1,21 @@
+# Service Discovery File (File SD)
+# PURPOSE:
+# Labels defined here serve two main functions:
+# 1. ATTACHMENT: These labels are automatically attached to every metric scraped 
+#    from these targets. (e.g., up{env="production", status="hotfix"})
+# 2. FILTERING: You can use 'relabel_configs' in prometheus.yml to match these 
+#    labels and decide whether to keep or drop a target BEFORE scraping.
+#
+# HOW IT WORKS: 
+# Prometheus "watches" this file. If you change a label here, Prometheus 
+# updates its target list in memory instantly without a restart.
+
 - targets:
   - 'd1:8080'
   - 'd2:8080'
   labels:
-    env: 'production'
-    status: 'hotfix'
+    env: 'production'     # This label can be used for querying: up{env="production"}
+    status: 'hotfix'      # This metadata helps categorize targets logically
 - targets:
   - 'd3:8080'
   labels:

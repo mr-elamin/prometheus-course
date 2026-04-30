@@ -4,3 +4,10 @@ groups:
     rules:
       - record: job:node_memory_usage:percentage
         expr: (node_memory_MemTotal_bytes - node_memory_MemFree_bytes) / node_memory_MemTotal_bytes * 100
+  
+  - name: demo-service-aggregates
+    # interval: 5s  # <--- THIS overrides the global `evaluation_interval: 15s` in the prometheus config for this group ONLY!
+    rules:
+      - record: job:demo_api_request_duration_seconds_count:rate5m
+        expr: |
+          sum by(job) (rate(demo_api_request_duration_seconds_count[5m]))

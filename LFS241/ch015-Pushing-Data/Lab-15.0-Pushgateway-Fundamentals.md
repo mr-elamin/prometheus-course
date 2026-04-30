@@ -21,15 +21,27 @@ graph LR
     BatchJob2[Batch Job B] -- POST/PUT --> PGW
     PGW -- Scrape /metrics --> Prom[Prometheus]
 ```
-
 ### Key Characteristics
 - **TTL-less**: It **never forgets** metrics. If a job stops running, its last metrics stay in the Pushgateway forever until manually deleted.
 - **Stateless Exporter**: It does not aggregate (sum) metrics. It just overwrites the previous value for a specific label set.
 - **Grouping Labels**: Metrics are stored in "groups" based on labels (usually `job`). 
 
+### Persistence & Memory (The Truth)
+*   **Default Behavior**: By default, the Pushgateway only keeps metrics in **RAM**. 
+*   **The Risk**: If the Pushgateway container or process restarts, **ALL metrics are lost** (you will see an empty UI).
+*   **The Fix**: In production, you use the `--persistence.file` flag (e.g., `--persistence.file=/data/pushgateway.data`) to save the metrics to disk every N minutes.
+
+### Grouping and Conflicts
+*   **Isolation**: Every job **should** push to its own group (using a unique `job` or `instance` label in the URL).
+*   **Conflict Prevention**: If Job A and Job B both push to `.../job/backup`, they will **overwrite each other's data**.
+*   **Best Practice**: Always use a unique URL for each instance of a job:
+    *   Job 1: `.../job/backup/instance/srv-1`
+    *   Job 2: `.../job/backup/instance/srv-2`
+    *   These are stored as **two separate groups** and will never conflict.
+
 ---
 
-## 3. HTTP Methods & Data Modification (PCA Exam Focus)
+## 4. API Structure: Path-Based Labeling
 The Pushgateway behaves differently depending on the HTTP method used. Crucially, these operations only affect the **specific group** defined in the URL (e.g., `job="my_backup"`), never other groups.
 
 | Method | Scope of Change | Result |

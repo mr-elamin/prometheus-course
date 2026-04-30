@@ -1,19 +1,26 @@
 # Cortex: Advanced Concepts and Configuration
 
 ### 1. Where do I run PromQL?
-You are correct: The Cortex UI (port 9007) is an **Admin UI**. It is for checking the health of the "Ring" (the cluster state) and the configuration. It is **not** a query console.
+The Cortex Admin UI (at `http://localhost:9007`) is strictly for monitoring the cluster's internal state. 
 
-You run PromQL in two places:
-*   **Via Prometheus-A**: Since we added `remote_read` to [prometheus-a.yml](../../prometheus-a.yml), when you use the Prometheus UI (port 9090), it sends the query to Cortex, gets the result, merges it with its local data, and shows it to you.
-*   **Via Grafana**: You connect Grafana directly to Cortex.
+*   **You CANNOT run queries here**: As you can see from the available endpoints (Ring Status, HA Tracker, Memberlist), there is no "Graph" or "Query" tab.
+*   **Why?**: Cortex was designed as a "headless" database. It expects a frontend like Grafana or a standard Prometheus server to handle the user interface.
+
+To run PromQL queries against your Cortex data, you must use one of these two verified methods:
+*   **Via Prometheus-A**: Use the Prometheus UI (port 9090). It uses `remote_read` to fetch the data from Cortex and display it in the standard Prometheus graph view.
+*   **Via Grafana**: Connect Grafana to Cortex as a datasource.
 
 ### 2. Multi-tenancy: The `X-Scope-OrgID` Header
 Cortex does **not** differentiate between tenants using labels in the data. Instead, it uses a **Native HTTP Header**: `X-Scope-OrgID`.
 
 *   **How it works**: Every time a request (Write or Read) hits Cortex, it looks for that header. 
 *   **Isolation**: If Prometheus-A sends data with `X-Scope-OrgID: tenant-a`, Cortex stores that data in a completely isolated logical partition. When a user queries with `X-Scope-OrgID: tenant-b`, Cortex guarantees they will **never** see `tenant-a`'s data, even if the metric names are identical.
-*   **Query Limitations**: Because of this header requirement, you **cannot** use the standard Prometheus UI (the raw /graph page on port 9009) to query a specific tenant. The Prometheus UI does not have a way to inject custom HTTP headers like `X-Scope-OrgID`. 
-    *   To query a specific tenant, you **must** use an API client (like `curl`) or a tool like **Grafana** where you can manually set the header.
+*   **Query Limitations**: Because of this header requirement, you **cannot** use the standard **Cortex Query UI** (the raw /graph page on port 9009) to query a specific tenant.
+    *   **Why?**: The standard Prometheus UI code (which is embedded inside Cortex for querying) does not have a way to inject custom HTTP headers like `X-Scope-OrgID`. 
+    *   **The Difference**: 
+        *   **Standard Cortex Query UI (Port 9009/9007)**: Fails because it's a direct browser-to-Cortex connection without headers.
+        *   **Prometheus-A UI (Port 9090)**: Works because the **server binary** (Prometheus) handles the `remote_read` headers for you.
+    *   To query a specific tenant directly against the Cortex API, you **must** use an API client (like `curl`) or a tool like **Grafana** where you can manually set the header.
     *   **Port Mapping**: In this lab, Docker maps host port **9007** to Cortex port **9009**.
     *   **Prefix**: Cortex serves the Prometheus-compatible API under the `/prometheus` prefix.
     *   Example API Query: `curl -H "X-Scope-OrgID: tenant-a" "http://localhost:9007/prometheus/api/v1/query?query=up"`

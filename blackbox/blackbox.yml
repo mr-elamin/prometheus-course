@@ -3,7 +3,7 @@ modules:
             # 2- Blackbox side: It looks at its blackbox.yml, finds the key http_2xx, and sees prober: http. It then knows to use its HTTP engine.
     prober: http 
     timeout: 2s # must be smaller than prometheus scrape timeout.
-    http: # Tell Blackbox to use engine that understand HTTP protocol. doesn't have to do with 
+    http: # Tell Blackbox to use engine that understand HTTP protocol. doesn't have to do with tls, it's just the protocol http or https.
       valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
       valid_status_codes: [] # Defaults to 2xx
       follow_redirects: true
